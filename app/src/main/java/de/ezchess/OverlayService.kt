@@ -98,7 +98,7 @@ class OverlayService : Service() {
         wm = getSystemService(WindowManager::class.java)
         @Suppress("DEPRECATION")
         val dm = DisplayMetrics().also { wm.defaultDisplay.getRealMetrics(it) }
-        capturer = Capturer(mp, dm.widthPixels, dm.heightPixels, dm.densityDpi, worker)
+        capturer = Capturer(mp, dm.widthPixels, dm.heightPixels, dm.densityDpi)
 
         reader = PieceReader(loadTemplates(), builtinTemplates())
         reader.onLearned = { saveTemplates() }

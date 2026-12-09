@@ -62,21 +62,31 @@ object BoardFinder {
      * Checkerboard-ness of a candidate. Higher is better; ~>60 means a real board.
      * Robust: the quarter of squares that fit worst (pieces in corners, highlights) is ignored.
      */
+    /** Scratch arrays for [score]: it runs thousands of times per search, so it must not allocate. */
+    private class Scratch {
+        val cols = IntArray(64)
+        val dA = IntArray(32)
+        val dB = IntArray(32)
+    }
+    private val scratch = ThreadLocal.withInitial { Scratch() }
+
     fun score(img: Img, x: Float, y: Float, size: Float, inset: Float = 0.1f, rad: Int = -1): Float {
         val sq = size / 8f
         val pr = if (rad >= 0) rad else max(0, (sq * 0.05f).toInt())
-        val cols = IntArray(64)
+        val st = scratch.get()
+        val cols = st.cols; val dA = st.dA; val dB = st.dB
         for (rr in 0 until 8) for (cc in 0 until 8) cols[rr * 8 + cc] = squareColor(img, x + cc * sq, y + rr * sq, sq, inset, pr)
-        val ma = meanOf(cols, 0, null); val mb = meanOf(cols, 1, null)
-        val devA = IntArray(32); val devB = IntArray(32); var ia = 0; var ib = 0
+        val ma = meanOf(cols, 0, 0, Int.MAX_VALUE); val mb = meanOf(cols, 1, 0, Int.MAX_VALUE)
+        var ia = 0; var ib = 0
         for (i in 0 until 64) {
-            if (((i shr 3) + (i and 7)) and 1 == 0) devA[ia++] = min(dist(cols[i], ma), 90)
-            else devB[ib++] = min(dist(cols[i], mb), 90)
+            if (((i shr 3) + (i and 7)) and 1 == 0) dA[ia++] = min(dist(cols[i], ma), 90)
+            else dB[ib++] = min(dist(cols[i], mb), 90)
         }
         // ignore the worst quarter of each colour (pieces reaching into corners, highlights, coordinates)
-        val cutA = devA.sortedArray()[23]; val cutB = devB.sortedArray()[23]
-        val ma2 = meanOf(cols, 0) { dist(it, ma) <= cutA }; val mb2 = meanOf(cols, 1) { dist(it, mb) <= cutB }
-        val dA = IntArray(32); val dB = IntArray(32); ia = 0; ib = 0
+        dA.sort(); dB.sort()
+        val cutA = dA[23]; val cutB = dB[23]
+        val ma2 = meanOf(cols, 0, ma, cutA); val mb2 = meanOf(cols, 1, mb, cutB)
+        ia = 0; ib = 0
         for (i in 0 until 64) {
             if (((i shr 3) + (i and 7)) and 1 == 0) dA[ia++] = min(dist(cols[i], ma2), 90) else dB[ib++] = min(dist(cols[i], mb2), 90)
         }
@@ -106,12 +116,13 @@ object BoardFinder {
         return 100f * (1f - 2.5f * rel - 0.3f * relOut) * min(1f, contrast / 60f)
     }
 
-    private fun meanOf(cols: IntArray, parity: Int, keep: ((Int) -> Boolean)?): Int {
+    /** Mean colour of the squares of one parity that lie within [cut] of [ref] (cut = MAX_VALUE: all of them). */
+    private fun meanOf(cols: IntArray, parity: Int, ref: Int, cut: Int): Int {
         var rr = 0; var gg = 0; var bb = 0; var n = 0
         for (i in 0 until 64) {
             if ((((i shr 3) + (i and 7)) and 1) != parity) continue
             val c = cols[i]
-            if (keep != null && !keep(c)) continue
+            if (cut != Int.MAX_VALUE && dist(c, ref) > cut) continue
             rr += r(c); gg += g(c); bb += b(c); n++
         }
         if (n == 0) return 0

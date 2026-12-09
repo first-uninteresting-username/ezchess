@@ -8,10 +8,19 @@ import android.media.Image
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.SystemClock
 
-/** Mirrors the screen into an ImageReader and hands out the latest frame on demand. */
-class Capturer(projection: MediaProjection, val w: Int, val h: Int, dpi: Int, handler: Handler) {
+/**
+ * Mirrors the screen into an ImageReader and hands out the latest frame on demand.
+ *
+ * Frames are received on a thread of their own: board detection can take seconds on a phone's
+ * little cores, and if it shared a thread with the frame callback, every frame handed out
+ * afterwards would show the screen as it was before the search started.
+ */
+class Capturer(projection: MediaProjection, val w: Int, val h: Int, dpi: Int) {
+    private val frameThread = HandlerThread("ezchess-frames").apply { start() }
+    private val handler = Handler(frameThread.looper)
     private val reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3)
     private val display: VirtualDisplay
     private var held: Image? = null
@@ -49,5 +58,6 @@ class Capturer(projection: MediaProjection, val w: Int, val h: Int, dpi: Int, ha
         display.release()
         synchronized(this) { held?.close(); held = null }
         reader.close()
+        frameThread.quitSafely()
     }
 }
