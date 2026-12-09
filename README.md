@@ -116,3 +116,9 @@ It's a hobby project. It works well for me, but it's young:
 - [lichess.org](https://lichess.org) piece sets and boards, used to build the piece library. The app only ships small shape features measured from them, no piece images.
 
 ezchess is licensed under the **GNU GPL v3**, the same as Stockfish. See [LICENSE](LICENSE).
+
+## 📦 Releases of this fork
+
+Bump `versionCode` and `versionName` in `app/build.gradle.kts`, then push tag `v<versionName>`. `.github/workflows/release.yml` builds Stockfish, runs the unit tests, signs with the `RELEASE_*` repository secrets and attaches the APK to a GitHub release, which Obtainium tracks.
+
+The release keystore and its passwords are in `secrets/release.yaml`, encrypted with sops to the maintainer's machine (`.sops.yaml`). Decrypt with `run0 sops-easy -d secrets/release.yaml`. Never commit the decrypted keystore.
